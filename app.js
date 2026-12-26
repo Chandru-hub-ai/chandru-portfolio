@@ -771,7 +771,7 @@
     $$('[data-rise]').forEach((el) => rise(el, +el.dataset.delay || 0));
 
     // block rise (automatic, staggered by position among siblings)
-    ['.layer-mission .meta-block', '.layer-exp .es', '.matrix-col', '.project-panel', '.cred-slide', '.contact-link', '.section-eyebrow']
+    ['.layer-mission .meta-block', '.layer-exp .es', '.matrix-col', '.project-panel', '.contact-link', '.section-eyebrow']
       .forEach((sel) => {
         const counts = new Map();
         $$(sel).forEach((el) => {
@@ -1123,14 +1123,23 @@
       el.draggable = false;
       return { el, img, back };
     });
+    // Skew: the centre card stands straight, the others lean away; a fast swipe adds extra slant.
+    let lastLeft = track.scrollLeft, slant = 0, settling = 0;
     const parallax = () => {
+      const moved = track.scrollLeft - lastLeft;
+      lastLeft = track.scrollLeft;
+      slant = motionOff ? 0 : slant * 0.7 + clamp(moved * 0.12, -7, 7) * 0.3;
       const mid = track.scrollLeft + track.clientWidth / 2;
       layers.forEach(({ el, img, back }) => {
         const p = motionOff ? 0 : clamp((el.offsetLeft - track.offsetLeft + el.offsetWidth / 2 - mid) / el.offsetWidth, -1.5, 1.5);
         back.style.transform = `translateX(${p * -18}%) scale(1.6)`;
         img.style.transform = `translateX(${p * -5}%)`;
         el.style.setProperty('--away', Math.min(1, Math.abs(p)).toFixed(3));
+        el.style.transform = motionOff ? '' : `perspective(1000px) rotateY(${p * -16}deg) skewY(${p * 6}deg) skewX(${-slant}deg) scale(${1 - Math.min(1, Math.abs(p)) * 0.1})`;
       });
+      // ease the swipe slant back to straight once scrolling stops
+      cancelAnimationFrame(settling);
+      if (Math.abs(slant) > 0.05) settling = requestAnimationFrame(parallax); else slant = 0;
     };
 
     // Touch screens swipe natively; this adds click-and-drag for a mouse.
