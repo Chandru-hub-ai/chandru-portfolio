@@ -178,6 +178,7 @@
       if (motionOff || lenis) return;
       lenis = new LenisCtor({ autoRaf: true, smoothWheel: true });
       lenis.on('scroll', () => mark());
+      if (body.classList.contains('intro-lock')) lenis.stop();
     } catch (e) { /* offline or blocked: native scrolling is fine */ }
   }
   function stopLenis() { if (lenis) { lenis.destroy(); lenis = null; } }
@@ -190,60 +191,101 @@
   /* ------------------------------------------------------------------ 4 */
   function runIntro() {
     const intro = $('#intro');
-    const stage = $('#introStage');
-    const bar = $('#introBar');
-    const skip = $('#introSkip');
     const SEEN = 'chandru-intro-seen';
     let seen = false;
     try { seen = sessionStorage.getItem(SEEN) === '1'; } catch (e) { /* ignore */ }
-
-    const done = () => { if (intro) intro.remove(); body.classList.remove('intro-lock'); resolveReady(); };
+    const behind = $$('.site-header, #main, .site-footer, .skip-link');
+    const done = () => { if (intro) intro.remove(); body.classList.remove('intro-lock'); behind.forEach((el) => { el.inert = false; }); resolveReady(); };
     if (!intro || motionOff || seen) { done(); return; }
 
+    intro.classList.add('is-playing');
     body.classList.add('intro-lock');
-    try { sessionStorage.setItem(SEEN, '1'); } catch (e) { /* ignore */ }
-    skip.focus({ preventScroll: true });
+    behind.forEach((el) => { el.inert = true; });
+    if (lenis) lenis.stop();
 
-    // fit the title to the screen whatever font is in use
-    const titleEl = $('.intro-title', intro);
-    const fit = () => {
-      titleEl.style.fontSize = '';
-      const fs = parseFloat(getComputedStyle(titleEl).fontSize);
-      const w = titleEl.scrollWidth || 1;
-      const max = innerWidth * 0.9;
-      if (w > max) titleEl.style.fontSize = (fs * max / w) + 'px';
+    const enter = $('#introEnter');
+    const canvas = $('#introCanvas');
+    const ctx = canvas.getContext('2d');
+    const pointer = { x: -9999, y: -9999 };
+    let parts = [], w = 0, h = 0, raf = 0, leaving = false;
+
+    // Draw the name off screen, then put one particle on every few lit pixels.
+    const build = () => {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      w = canvas.clientWidth; h = canvas.clientHeight;
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const off = document.createElement('canvas');
+      off.width = w; off.height = h;
+      const o = off.getContext('2d', { willReadFrequently: true });
+      const lines = w < 640 ? ['CHANDRU', '.LG'] : ['CHANDRU.LG'];
+      const font = (s) => `400 ${s}px Anton, Impact, sans-serif`;
+      o.font = font(100);
+      const size = Math.min(100 * w * 0.86 / Math.max(...lines.map((t) => o.measureText(t).width)), h * 0.26);
+      o.font = font(size);
+      o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillStyle = '#fff';
+      lines.forEach((t, i) => o.fillText(t, w / 2, h * 0.4 + (i - (lines.length - 1) / 2) * size * 1.08));
+      const data = o.getImageData(0, 0, w, h).data;
+      const gap = clamp(Math.round(size / 34), 3, 6);
+      parts = [];
+      for (let y = 0; y < h; y += gap) {
+        for (let x = 0; x < w; x += gap) {
+          if (data[(y * w + x) * 4 + 3] < 128) continue;
+          parts.push({ tx: x, ty: y, x: Math.random() * w, y: Math.random() * h, vx: 0, vy: 0, s: gap * 0.68, c: Math.random() < 0.2 ? '#ffe9b0' : '#f5b942' });
+        }
+      }
     };
-    fit();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
-    addEventListener('resize', fit);
 
-    const TOTAL = 9000; // title card length in ms
-    let leaving = false;
-    let raf = 0;
-    const leave = () => {
+    const tick = () => {
+      ctx.clearRect(0, 0, w, h);
+      const R = 70;
+      for (const p of parts) {
+        const dx = p.x - pointer.x, dy = p.y - pointer.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < R * R) {
+          const d = Math.sqrt(d2) || 1;
+          const push = (1 - d / R) * 6;
+          p.vx += (dx / d) * push; p.vy += (dy / d) * push;
+        }
+        if (!leaving) { p.vx += (p.tx - p.x) * 0.025; p.vy += (p.ty - p.y) * 0.025; }
+        p.vx *= leaving ? 1.04 : 0.86; p.vy *= leaving ? 1.04 : 0.86;
+        p.x += p.vx; p.y += p.vy;
+        ctx.fillStyle = p.c;
+        ctx.fillRect(p.x, p.y, p.s, p.s);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    const aim = (e) => { const r = canvas.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; };
+    const away = () => { pointer.x = pointer.y = -9999; };
+    canvas.addEventListener('pointerdown', aim);
+    canvas.addEventListener('pointermove', aim);
+    canvas.addEventListener('pointerleave', away);
+    canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') away(); });
+    canvas.addEventListener('pointercancel', away);
+
+    const onResize = () => build();
+    const onKey = (e) => { if (e.key === 'Escape') leave(); };
+    function leave() {
       if (leaving) return;
       leaving = true;
-      cancelAnimationFrame(raf);
-      // the page below starts its own animations just as the curtain begins to rise
-      setTimeout(resolveReady, 420);
-      runSprings([{ el: intro }], (el, v) => {
-        const p = clamp(v, 0, 1);
-        el.style.transform = `translateY(${-p * 100}%)`;
-        stage.style.transform = `translateY(${p * 38}%)`;
-        if (v >= 1) done();
-      }, [60, 22]);
-    };
+      try { sessionStorage.setItem(SEEN, '1'); } catch (e) { /* ignore */ }
+      removeEventListener('resize', onResize);
+      document.removeEventListener('keydown', onKey);
+      parts.forEach((p) => { const a = Math.atan2(p.y - h * 0.4, p.x - w / 2); const v = 4 + Math.random() * 8; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; });
+      intro.style.transition = 'opacity .8s ease .15s';
+      intro.style.opacity = '0';
+      intro.style.pointerEvents = 'none';
+      setTimeout(() => { cancelAnimationFrame(raf); done(); if (lenis) lenis.start(); }, 960);
+    }
+    enter.addEventListener('click', leave);
+    document.addEventListener('keydown', onKey);
+    addEventListener('resize', onResize);
+    enter.focus({ preventScroll: true });
 
-    skip.addEventListener('click', leave);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !leaving) leave(); });
-
-    const t0 = performance.now();
-    const tick = (now) => {
-      const p = clamp((now - t0) / TOTAL, 0, 1);
-      bar.style.setProperty('--p', p);
-      if (p >= 1) leave(); else raf = requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(() => { intro.classList.add('is-playing'); raf = requestAnimationFrame(tick); });
+    // wait briefly for the display font so the particles take its shape
+    const font = document.fonts && document.fonts.load ? document.fonts.load('400 100px Anton').catch(() => {}) : Promise.resolve();
+    Promise.race([font, new Promise((r) => setTimeout(r, 1200))]).then(() => { if (!leaving) { build(); tick(); } });
   }
 
   /* ------------------------------------------------------------------ 5 */
@@ -1083,7 +1125,7 @@
     });
     // measurements shift once fonts and images settle
     addEventListener('load', () => { setPins(); measureAnchors(); mark(); });
-    setTimeout(resolveReady, 12000); // never leave the page waiting
+    setTimeout(() => { if (!$('#intro')) resolveReady(); }, 12000); // never leave the page waiting
   }
 
   try {

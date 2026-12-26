@@ -40,18 +40,15 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- INTRO TITLE CARD (plays once per visit, then lifts away; app.js controls it) -->
-<div class="intro" id="intro" role="dialog" aria-label="Introduction: Chandru LG">
-  <div class="intro-stage" id="introStage">
-    <div class="intro-tex" aria-hidden="true"></div>
-    <div class="intro-sweep" aria-hidden="true"></div>
-    <div class="intro-lockup">
-      <h1 class="intro-title" aria-label="CHANDRU.LG"><span class="ch"><i style="--i:0">C</i></span><span class="ch"><i style="--i:1">H</i></span><span class="ch"><i style="--i:2">A</i></span><span class="ch"><i style="--i:3">N</i></span><span class="ch"><i style="--i:4">D</i></span><span class="ch"><i style="--i:5">R</i></span><span class="ch"><i style="--i:6">U</i></span><span class="ch"><i style="--i:7">.</i></span><span class="ch"><i style="--i:8">L</i></span><span class="ch"><i style="--i:9">G</i></span><span class="intro-shine" aria-hidden="true">CHANDRU.LG</span></h1>
-      <div class="intro-rule" aria-hidden="true"></div>
-    </div>
+<!-- INTRO: the name in particles; the visitor taps Enter to go in (app.js controls it) -->
+<div class="intro" id="intro" role="dialog" aria-modal="true" aria-label="Introduction: Chandru LG">
+  <h1 class="sr-only">CHANDRU.LG</h1>
+  <canvas class="intro-particles" id="introCanvas" aria-hidden="true"></canvas>
+  <div class="intro-foot">
+    <p class="intro-role">IT Student · Developer · AI &amp; Cybersecurity</p>
+    <button type="button" class="btn btn-primary intro-enter" id="introEnter"><span>Enter portfolio</span> <span aria-hidden="true">→</span></button>
+    <p class="intro-hint" aria-hidden="true">Touch the name</p>
   </div>
-  <div class="intro-bar" id="introBar" aria-hidden="true"><i></i></div>
-  <button type="button" class="pill intro-skip" id="introSkip">Skip intro <span aria-hidden="true">→</span></button>
 </div>
 
 <div class="scroll-prog" aria-hidden="true"><span id="scrollProg"></span></div>
