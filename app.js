@@ -673,6 +673,74 @@
     });
   }
 
+  // Hero photo as an ID card on a lanyard (drag it, tap to flip). The framed photo stays as the fallback.
+  function setupLanyard() {
+    const box = $('.hero-portrait');
+    const frame = $('.portrait-frame');
+    const section = $('#home .layer-inner');
+    if (!box || !frame || !section) return;
+    let card = null, loading = false;
+
+    const art = (w, h, paint) => {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      paint(c.getContext('2d'));
+      return c.toDataURL();
+    };
+    const text = (g, value, x, y, size, color) => {
+      g.font = `400 ${size}px Anton, Impact, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
+      g.fillText(value, x, y);
+    };
+
+    const host = document.createElement('div');
+    host.className = 'lanyard-host';
+    host.setAttribute('aria-hidden', 'true');
+
+    // The canvas runs from the top of the hero to the bottom of the photo frame.
+    const fit = () => {
+      let top = 0;
+      for (let el = frame; el && el !== section; el = el.offsetParent) top += el.offsetTop;
+      const height = top + frame.offsetHeight + 48; // room to swing below the photo
+      host.style.top = -top + 'px';
+      host.style.height = height + 'px';
+      return { size: clamp(frame.offsetHeight / height, 0.15, 0.9), strapLength: clamp((top / height - 0.12) / 0.3, 0, 1) };
+    };
+
+    const start = async () => {
+      if (card || loading || motionOff) return;
+      loading = true;
+      try {
+        const { default: mount } = await import('./lanyard.js');
+        box.append(host);
+        card = mount(host, {
+          ...fit(),
+          frontImage: 'profile1.jpeg',
+          backImage: art(800, 1125, (g) => {
+            g.fillStyle = '#0b0a08'; g.fillRect(0, 0, 800, 1125);
+            text(g, 'CHANDRU.LG', 400, 500, 130, '#f5b942');
+            text(g, 'AI & CYBERSECURITY', 400, 640, 52, '#f6f1e6');
+          }),
+          strapImage: art(512, 96, (g) => {
+            g.fillStyle = '#15130f'; g.fillRect(0, 0, 512, 96);
+            text(g, 'CHANDRU.LG  \u2022', 256, 50, 54, '#f5b942');
+          }),
+          cardColor: '#0b0a08',
+          metal: 'gold',
+          finish: 'matte',
+          strapWidth: 0.7,
+          breeze: 0.3,
+          onReady: () => box.classList.add('has-lanyard'),
+        });
+        if (!card) host.remove();
+        else addEventListener('resize', () => card.set(fit()));
+      } catch (e) { host.remove(); /* offline, blocked or opened as a file: the framed photo stays */ }
+      loading = false;
+    };
+    ready.then(start);
+    $('#motionToggle')?.addEventListener('click', () => setTimeout(start, 0));
+  }
+
   let missionWords = [], missionLit = -1;
   function setupMission() {
     const el = $('#missionText');
@@ -1106,6 +1174,7 @@
     if (track && track.getAnimations) marquee = track.getAnimations()[0] || null;
     setupMission();
     setupHero();
+    setupLanyard();
     setupCircuit();
     setupReticle();
     setupCapCards();

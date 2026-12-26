@@ -213,6 +213,17 @@ html.no-motion .u, html.motion-off .u { opacity: 1 !important; transform: none !
 .scroll-cue-line i { display: block; width: 35%; height: 1px; background: var(--accent-strong); animation: cue 1.4s infinite alternate; }
 @keyframes cue { to { transform: translateX(180%); } }
 
+/* lanyard ID card in place of the framed photo */
+.hero-portrait { position: relative; }
+.lanyard-host { position: absolute; left: -14%; right: -14%; z-index: 3; visibility: hidden; }
+.lanyard, .lanyard-canvas { display: block; width: 100%; height: 100%; }
+@media (max-width: 700px) { .lanyard-host { left: -34%; right: -34%; } }
+.hero-portrait.has-lanyard { transform: none; }
+.hero-portrait.has-lanyard .lanyard-host { visibility: visible; }
+.hero-portrait.has-lanyard .portrait-frame { visibility: hidden; }
+html.motion-off .lanyard-host { display: none; }
+html.motion-off .hero-portrait.has-lanyard .portrait-frame { visibility: visible; }
+
 /* ---------- 2 · Mission (dark, with the chequered seam) ---------- */
 .layer-mission .layer-inner { background: var(--panel); display: flex; flex-direction: column; justify-content: center; padding: 120px 8vw 90px; }
 .seam {
