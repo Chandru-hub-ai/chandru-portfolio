@@ -717,15 +717,15 @@
           ...fit(),
           frontImage: 'profile1.jpeg',
           backImage: art(800, 1125, (g) => {
-            g.fillStyle = '#0b0a08'; g.fillRect(0, 0, 800, 1125);
+            g.fillStyle = '#07130f'; g.fillRect(0, 0, 800, 1125);
             text(g, 'CHANDRU.LG', 400, 500, 130, '#f5b942');
             text(g, 'AI & CYBERSECURITY', 400, 640, 52, '#f6f1e6');
           }),
           strapImage: art(512, 96, (g) => {
-            g.fillStyle = '#15130f'; g.fillRect(0, 0, 512, 96);
+            g.fillStyle = '#0c211c'; g.fillRect(0, 0, 512, 96);
             text(g, 'CHANDRU.LG  \u2022', 256, 50, 54, '#f5b942');
           }),
-          cardColor: '#0b0a08',
+          cardColor: '#07130f',
           metal: 'gold',
           finish: 'matte',
           strapWidth: 0.7,
