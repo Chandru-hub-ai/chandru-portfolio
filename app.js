@@ -678,52 +678,113 @@
     });
   }
 
-  // Moments: photos never display larger than their real resolution; each wipes in, and a sticky index follows along.
+  // Moments: a gallery wall that curves around the viewer. Drag, swipe, arrows or keys.
   function setupShots() {
-    const shots = $$('.shot');
-    const items = $$('.mi-list li');
-    const now = $('#miNow');
-    const setActive = (i) => {
-      items.forEach((li, k) => li.classList.toggle('is-active', k === i));
-      if (now) now.textContent = String(i + 1).padStart(2, '0');
-    };
-    setActive(0);
+    const box = $('#concave');
+    if (!box) return;
+    const stage = $('.cc-stage', box);
+    const items = $$('.cc-item', box);
+    const last = items.length - 1;
+    const spring = makeSpring(170, 26, 0, 0);
+    let stop = null, current = -1, drag = null, moved = false;
+    let w = 0, radius = 0, step = 0;
 
-    shots.forEach((shot) => {
-      const open = $('.shot-open', shot);
-      const img = $('img', open);
-      const cap = $('.shot-cap', shot);
-      const label = $('.shot-label', cap);
-      const capSize = () => {
-        if (!img.naturalWidth) return;
-        img.style.setProperty('--cap', Math.max(320, Math.round(img.naturalWidth / Math.min(2, devicePixelRatio || 1))) + 'px');
-      };
-      if (img.complete && img.naturalWidth) capSize(); else img.addEventListener('load', capSize, { once: true });
-      const units = splitText(label, 'letters');
-      const lines = [$('strong', cap), $('.shot-sub', cap), $('.shot-story', cap)].filter(Boolean);
-      if (!motionOff) { open.classList.add('is-wiping'); lines.forEach((l) => { l.style.opacity = 0; }); }
-      onView(shot, () => ready.then(() => {
-        if (motionOff) return;
-        runSprings([{ el: open }], (el, v) => {
-          el.classList.remove('is-wiping');
-          el.style.clipPath = v >= 1 ? '' : `inset(0 0 ${(1 - clamp(v, 0, 1)) * 100}% 0)`;
-          img.style.transform = v >= 1 ? '' : `scale(${1 + (1 - clamp(v, 0, 1)) * 0.14})`;
-        }, SPR.SHEET);
-        runSprings(units.map((u, i) => ({ el: u, delay: 320 + i * 30 })), applyLetter, SPR.YEAR);
-        runSprings(lines.map((el, i) => ({ el, delay: 420 + i * 110 })), applyRise, SPR.COPY);
-      }), '0px 0px -18% 0px');
+    const caption = (i) => {
+      if (i === current) return;
+      current = i;
+      const d = items[i].dataset;
+      ['label', 'title', 'sub', 'story'].forEach((k) => { $('.cc-' + k, box).textContent = d[k]; });
+      $('.cc-count', box).textContent = String(i + 1).padStart(2, '0') + ' / ' + items.length;
+      $('.cc-prev', box).disabled = i === 0;
+      $('.cc-next', box).disabled = i === last;
+      items.forEach((el, k) => {
+        $('.cc-card', el).tabIndex = k === i ? 0 : -1;
+        el.classList.toggle('is-active', k === i);
+        // load neighbours before they swing into view
+        if (Math.abs(k - i) <= 3) $('img', el).loading = 'eager';
+      });
+    };
+
+    const place = () => {
+      items.forEach((el, i) => {
+        const d = i - spring.v;
+        const a = clamp(d, -3, 3) * step;
+        const hidden = Math.abs(d) > 2.6;
+        el.style.visibility = hidden ? 'hidden' : 'visible';
+        el.style.transform = `translate(-50%, -50%) translate3d(${radius * Math.sin(a)}px, 0, ${radius * (1 - Math.cos(a))}px) rotateY(${-a}rad)`;
+        el.style.filter = `brightness(${1 - Math.min(0.55, Math.abs(d) * 0.3)})`;
+      });
+      caption(clamp(Math.round(spring.v), 0, last));
+    };
+
+    const size = () => {
+      w = items[0].offsetWidth;
+      radius = w * 2.2;
+      step = 2 * Math.atan((w / 2 + 9) / radius);
+      stage.style.perspective = radius * 1.6 + 'px';
+      place();
+    };
+
+    const go = (i) => {
+      spring.to = clamp(i, 0, last);
+      if (motionOff) { spring.v = spring.to; spring.vel = 0; place(); return; }
+      if (!stop) stop = ticker.add((t, dt) => {
+        const done = stepSpring(spring, dt);
+        place();
+        if (done) { stop(); stop = null; }
+      });
+    };
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      if (stop) { stop(); stop = null; }
+      drag = { x: e.clientX, from: spring.v, id: e.pointerId, lastX: e.clientX, speed: 0 };
+      moved = false;
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      if (!moved && Math.abs(dx) < 8) return;
+      if (!moved) { moved = true; try { stage.setPointerCapture(drag.id); } catch (err) { /* ignore */ } }
+      drag.speed = e.clientX - drag.lastX;
+      drag.lastX = e.clientX;
+      spring.v = clamp(drag.from - dx / (w * 0.8), -0.3, last + 0.3);
+      place();
+    });
+    const release = () => {
+      if (!drag) return;
+      const flick = Math.abs(drag.speed) > 6 ? -Math.sign(drag.speed) * 0.45 : 0;
+      drag = null;
+      go(Math.round(spring.v + flick));
+    };
+    stage.addEventListener('pointerup', release);
+    stage.addEventListener('pointercancel', release);
+
+    // A drag never opens a photo; a tap on a side photo brings it to the centre first.
+    stage.addEventListener('click', (e) => {
+      const item = e.target.closest('.cc-item');
+      const i = items.indexOf(item);
+      if (moved || (i >= 0 && i !== current)) {
+        e.stopPropagation();
+        e.preventDefault();
+        if (!moved) go(i);
+        moved = false;
+      }
+    }, true);
+
+    $('.cc-prev', box).addEventListener('click', () => go(Math.round(spring.to) - 1));
+    $('.cc-next', box).addEventListener('click', () => go(Math.round(spring.to) + 1));
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      go(Math.round(spring.to) + (e.key === 'ArrowRight' ? 1 : -1));
+      $('.cc-card', items[spring.to]).focus({ preventScroll: true });
     });
 
-    if (hasIO && shots.length) {
-      const io = new IntersectionObserver((entries) => {
-        entries.forEach((e) => { if (e.isIntersecting) setActive(shots.indexOf(e.target)); });
-      }, { rootMargin: '-45% 0px -45% 0px' });
-      shots.forEach((s) => io.observe(s));
-    }
-    $$('.mi-list button').forEach((btn) => btn.addEventListener('click', () => {
-      const t = shots[+btn.dataset.go];
-      if (t) goTo(t.getBoundingClientRect().top + scrollY - (innerHeight - t.offsetHeight) / 2);
-    }));
+    // start with a photo on both sides
+    spring.v = spring.to = 1;
+    addEventListener('resize', size);
+    size();
   }
 
   // Headings get an accent line that draws in under them.
