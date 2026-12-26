@@ -937,7 +937,7 @@
   // Cards tilt in 3D under the cursor, with a red glare that follows it.
   function setupTilt() {
     if (!hoverMQ.matches) return;
-    $$('.project-panel, .cred-slide').forEach((el) => {
+    $$('.project-panel').forEach((el) => {
       el.classList.add('tilt');
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
       el.addEventListener('pointermove', (e) => {
@@ -1110,9 +1110,60 @@
     };
     prev.addEventListener('click', () => go(-1));
     next.addEventListener('click', () => go(1));
-    track.addEventListener('scroll', sync, { passive: true });
-    addEventListener('resize', sync);
-    sync();
+
+    // Parallax: a blurred copy behind each certificate moves faster than the certificate itself.
+    const layers = slides.map((el) => {
+      const img = $('.cred-thumb img', el);
+      const back = img.cloneNode();
+      back.alt = '';
+      back.className = 'cred-back';
+      back.setAttribute('aria-hidden', 'true');
+      back.draggable = img.draggable = false;
+      img.parentElement.prepend(back);
+      el.draggable = false;
+      return { el, img, back };
+    });
+    const parallax = () => {
+      const mid = track.scrollLeft + track.clientWidth / 2;
+      layers.forEach(({ el, img, back }) => {
+        const p = motionOff ? 0 : clamp((el.offsetLeft - track.offsetLeft + el.offsetWidth / 2 - mid) / el.offsetWidth, -1.5, 1.5);
+        back.style.transform = `translateX(${p * -18}%) scale(1.6)`;
+        img.style.transform = `translateX(${p * -5}%)`;
+        el.style.setProperty('--away', Math.min(1, Math.abs(p)).toFixed(3));
+      });
+    };
+
+    // Touch screens swipe natively; this adds click-and-drag for a mouse.
+    let drag = null, moved = false;
+    track.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button) return;
+      drag = { x: e.clientX, from: track.scrollLeft };
+      moved = false;
+    });
+    addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!moved && Math.abs(dx) < 8) return;
+      moved = true;
+      track.classList.add('is-dragging');
+      track.scrollLeft = drag.from - dx;
+    });
+    addEventListener('pointerup', () => {
+      if (!drag) return;
+      drag = null;
+      if (!moved) return;
+      const n = clamp(index(), 0, slides.length - 1);
+      track.classList.remove('is-dragging');
+      track.scrollTo({ left: n * step(), behavior: motionOff ? 'auto' : 'smooth' });
+    });
+    // a drag must not open the certificate
+    track.addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; } }, true);
+
+    const update = () => { sync(); parallax(); };
+    track.addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', update);
+    $('#motionToggle')?.addEventListener('click', () => setTimeout(parallax, 0));
+    update();
   }
 
   function setupForm() {
