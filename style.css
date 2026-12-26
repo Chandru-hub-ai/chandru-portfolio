@@ -455,7 +455,7 @@ html.no-motion .u, html.motion-off .u { opacity: 1 !important; transform: none !
 .cl-label { display: block; font-size: .75rem; font-weight: 600; color: #b9b2a2; letter-spacing: .1em; text-transform: uppercase; }
 .cl-value { font-weight: 700; overflow-wrap: anywhere; }
 .contact-profile-mini { display: flex; align-items: center; gap: 13px; margin-top: 22px; }
-.contact-profile-mini img { width: 48px; height: 48px; object-fit: cover; border-radius: 50%; }
+.contact-profile-mini img { width: 48px; height: 48px; object-fit: cover; object-position: center 20%; border-radius: 50%; }
 .contact-profile-mini strong, .contact-profile-mini span { display: block; }
 .contact-profile-mini span { font-size: .8rem; color: #b9b2a2; }
 
