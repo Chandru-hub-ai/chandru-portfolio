@@ -1112,15 +1112,18 @@
     next.addEventListener('click', () => go(1));
 
     // Parallax: a blurred copy behind each certificate moves faster than the certificate itself.
+    // Phones get a lighter version: no blurred copies, a flat skew, and only nearby cards are updated.
+    const lite = matchMedia('(max-width: 700px), (pointer: coarse)').matches;
     const layers = slides.map((el) => {
       const img = $('.cred-thumb img', el);
+      el.draggable = img.draggable = false;
+      if (lite) return { el, img };
       const back = img.cloneNode();
       back.alt = '';
       back.className = 'cred-back';
       back.setAttribute('aria-hidden', 'true');
-      back.draggable = img.draggable = false;
+      back.draggable = false;
       img.parentElement.prepend(back);
-      el.draggable = false;
       return { el, img, back };
     });
     // Skew: the centre card stands straight, the others lean away; a fast swipe adds extra slant.
@@ -1130,6 +1133,14 @@
       lastLeft = track.scrollLeft;
       slant = motionOff ? 0 : slant * 0.7 + clamp(moved * 0.12, -7, 7) * 0.3;
       const mid = track.scrollLeft + track.clientWidth / 2;
+      if (lite) {
+        layers.forEach(({ el }) => {
+          const p = (el.offsetLeft - track.offsetLeft + el.offsetWidth / 2 - mid) / el.offsetWidth;
+          if (Math.abs(p) > 2.5) return;
+          el.style.transform = motionOff ? '' : `skewY(${clamp(p, -1, 1) * 4}deg) scale(${1 - Math.min(1, Math.abs(p)) * 0.08})`;
+        });
+        return;
+      }
       layers.forEach(({ el, img, back }) => {
         const p = motionOff ? 0 : clamp((el.offsetLeft - track.offsetLeft + el.offsetWidth / 2 - mid) / el.offsetWidth, -1.5, 1.5);
         back.style.transform = `translateX(${p * -18}%) scale(1.6)`;
@@ -1168,7 +1179,8 @@
     // a drag must not open the certificate
     track.addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; } }, true);
 
-    const update = () => { sync(); parallax(); };
+    let queued = 0; // at most one update per frame
+    const update = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; sync(); parallax(); }); };
     track.addEventListener('scroll', update, { passive: true });
     addEventListener('resize', update);
     $('#motionToggle')?.addEventListener('click', () => setTimeout(parallax, 0));
